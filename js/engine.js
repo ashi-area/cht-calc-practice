@@ -229,6 +229,12 @@ const TAG_NAMES = {
   d2h: '十進位 → 十六進位',
   b2h: '二進位 → 十六進位',
   h2b: '十六進位 → 二進位',
+  o2d: '八進位 → 十進位',
+  d2o: '十進位 → 八進位',
+  b2o: '二進位 → 八進位',
+  o2b: '八進位 → 二進位',
+  o2h: '八進位 → 十六進位',
+  h2o: '十六進位 → 八進位',
   'div-exact': '整除',
   add3: '三位數加法',
   sub3: '三位數減法',
@@ -261,6 +267,7 @@ const TAG_NAMES = {
 export function tagName(tag) {
   if (TAG_NAMES[tag]) return TAG_NAMES[tag];
   let m;
+  if ((m = tag.match(/^(\w2\w)-frac$/))) return `${TAG_NAMES[m[1]]}（小數）`;
   if ((m = tag.match(/^div:(\d+)$/))) return `÷ ${m[1]}`;
   if ((m = tag.match(/^pow2:(\d+)$/))) return `2 的 ${m[1]} 次方`;
   if ((m = tag.match(/^units:(\w+)>(\w+)$/))) return `${m[1]} → ${m[2]}`;

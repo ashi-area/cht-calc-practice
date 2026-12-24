@@ -1,13 +1,11 @@
 // 計概計算：2 的次方、乘除 2、二進位加法、1 的補數、2 的補數、有號數範圍。
 import { randInt, pick } from './rng.js';
-import { toBase, groupBits } from './base.js';
+import { toBase, groupBits, sup } from './base.js';
 import { explainLongDivision } from './arith.js';
 
 export const POW2_MAX_LEVEL = 2;
 export const BINARY_MAX_LEVEL = 3;
 
-const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-export const sup = (n) => String(n).split('').map((d) => SUP[d]).join('');
 const pad = (n, w) => toBase(n, 2).padStart(w, '0');
 
 // ---------- 2 的次方 ----------

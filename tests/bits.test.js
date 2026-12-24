@@ -3,8 +3,9 @@ import { mulberry32 } from '../js/rng.js';
 import {
   makePow2, makePow2Log, makeDouble, makeHalf, generatePow2, POW2_MAX_LEVEL,
   makeBinAdd, explainBinAdd, ones8, twos8, fromTwos8, makeOnes, makeTwos, makeTwosDecode, makeTwosEncode,
-  rangeOf, makeRange, generateBinary, BINARY_MAX_LEVEL, sup,
+  rangeOf, makeRange, generateBinary, BINARY_MAX_LEVEL,
 } from '../js/bits.js';
+import { sup } from '../js/base.js';
 
 test('上標數字', () => {
   eq(sup(0), '⁰');

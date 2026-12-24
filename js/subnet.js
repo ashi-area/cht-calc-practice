@@ -1,6 +1,6 @@
 // 計概計算：IPv4 子網路。CIDR 和遮罩互換、可用主機數、網路位址、廣播位址、是否同網段。
 import { randInt, pick } from './rng.js';
-import { sup as toSup } from './bits.js';
+import { sup as toSup } from './base.js';
 
 export const SUBNET_MAX_LEVEL = 3;
 

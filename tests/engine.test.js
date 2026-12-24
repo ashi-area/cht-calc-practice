@@ -11,7 +11,7 @@ import {
 
 /** 鍵盤上實際會打出來的字：負號是「−」，商餘數用逗號接起來。 */
 const KEYPAD_CHARS = {
-  dec: /^[0-9]+$/, bin: /^[01]+$/, hex: /^[0-9A-F]+$/, divmod: /^[0-9]+,[0-9]+$/,
+  dec: /^[0-9]+$/, bin: /^[01]+$/, oct: /^[0-7]+$/, hex: /^[0-9A-F]+$/, divmod: /^[0-9]+,[0-9]+$/,
   ip: /^[0-9.]+$/, signed: /^−?[0-9]+$/, choice: /^(yes|no)$/,
 };
 const typed = (p) => (p.answerKind === 'signed' ? p.answer.replace('-', '−') : p.answer);
@@ -25,7 +25,7 @@ test('每個模組、每一級：正確答案都能用該題的鍵盤打出來�
         const p = generateProblem(s, id, rng, lv);
         const t = typed(p);
         ok(KEYPAD_CHARS[p.keypad], `${id} 沒有定義鍵盤 ${p.keypad}`);
-        ok(KEYPAD_CHARS[p.keypad].test(t), `${id} Lv${lv} 答案 ${t} 用 ${p.keypad} 鍵盤打不出來`);
+        ok(KEYPAD_CHARS[p.keypad].test(p.point ? t.replace('.', '') : t), `${id} Lv${lv} 答案 ${t} 用 ${p.keypad} 鍵盤打不出來`);
         ok(t.replace(/[−,]/g, '').length <= 15, `${id} 答案太長 ${t}`);
         eq(isCorrect(p, t), true, `${id} Lv${lv} ${p.prompt}`);
         eq(p.module, id);
@@ -77,6 +77,9 @@ test('判斷答案：十進位、二進位前導 0、十六進位小寫', () => 
   eq(isCorrect(makeBase('d2b', 1, 5), '0101'), true);
   eq(isCorrect(makeBase('d2b', 1, 5), '102'), false);
   eq(isCorrect(makeBase('d2h', 2, 175), 'af'), true);
+  eq(isCorrect(makeBase('b2d', 4, 5.5), '5.50'), true);
+  eq(isCorrect(makeBase('b2d', 4, 5.5), '5.05'), false);
+  eq(isCorrect(makeBase('d2b', 4, 5.5), '101.1'), true);
 });
 
 test('升級：最近 20 題答對 18 題（90%）就升級', () => {
@@ -176,6 +179,8 @@ test('題型中文名稱', () => {
   eq(tagName('sub:9-4'), '9 − 4');
   eq(tagName('sub2-borrow'), '兩位數減法（借位）');
   eq(tagName('d2b'), '十進位 → 二進位');
+  eq(tagName('o2h'), '八進位 → 十六進位');
+  eq(tagName('b2d-frac'), '二進位 → 十進位（小數）');
 });
 
 test('備份：匯出後再匯入，進度完全一樣', () => {

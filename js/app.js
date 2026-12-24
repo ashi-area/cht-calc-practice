@@ -8,7 +8,7 @@ import { groupBits } from './base.js';
 
 const app = document.getElementById('app');
 const importInput = document.getElementById('import-file');
-const MAX_INPUT = 12;
+const MAX_INPUT = 16;
 const SAVE_EVERY_MS = 2000;
 
 let state = loadState();
@@ -171,9 +171,11 @@ function renderHome() {
       <div class="setting">
         <span>節奏</span>
         <div class="chips">
-          <button class="chip" data-act="pace" data-value="untimed" aria-pressed="${pace === 'untimed'}">不計時</button>
+          <button class="chip" data-act="pace" data-value="free" aria-pressed="${pace === 'free'}">不限時間</button>
+          <button class="chip" data-act="pace" data-value="untimed" aria-pressed="${pace === 'untimed'}">定時練習</button>
           <button class="chip" data-act="pace" data-value="sprint" aria-pressed="${pace === 'sprint'}">60 秒衝刺</button>
         </div>
+        ${pace === 'free' ? '<p class="note" style="margin:0">不計時也不會自動結束，可以慢慢在紙上算。想停的時候按「結束」。</p>' : ''}
       </div>
       ${pace === 'untimed' ? `
       <div class="setting">
@@ -238,7 +240,7 @@ function startSession(moduleId) {
   state.session = {
     module: moduleId,
     pace,
-    goalMs: pace === 'sprint' ? 60_000 : state.settings.minutes * 60_000,
+    goalMs: pace === 'free' ? null : pace === 'sprint' ? 60_000 : state.settings.minutes * 60_000, // null：不限時間
     elapsedMs: 0,
     n: 0,
     correct: 0,
@@ -291,17 +293,17 @@ function tick() {
 
 function timeUp() {
   const s = state.session;
-  return s && s.elapsedMs >= s.goalMs;
+  return !!s && s.goalMs !== null && s.elapsedMs >= s.goalMs;
 }
 
 function updateClock() {
   const s = state.session;
-  if (!s || screen !== 'practice') return;
+  if (!s || s.goalMs === null || screen !== 'practice') return;
   const bar = app.querySelector('.progress i');
   if (bar) bar.style.width = `${Math.min(100, (s.elapsedMs / s.goalMs) * 100)}%`;
   const clock = app.querySelector('.timer');
   if (clock) clock.textContent = Math.max(0, Math.ceil((s.goalMs - s.elapsedMs) / 1000));
-  // 衝刺模式時間一到就結束；不計時模式等這一題答完再提醒
+  // 衝刺模式時間一到就結束；定時練習等這一題答完再提醒
   if (s.pace === 'sprint' && timeUp() && !ui.wrong) endSession();
 }
 
@@ -326,7 +328,7 @@ function answerMono(p) {
 }
 
 function shown(p, s) {
-  return p.answerBase === 2 && !p.answerKind ? groupBits(s) : s;
+  return p.answerBase === 2 && !p.answerKind ? groupBits(s, p.bitGroup) : s;
 }
 
 function answerHtml(p) {
@@ -346,7 +348,7 @@ function answerHtml(p) {
 }
 
 function correctText(p) {
-  return p.answerText || (p.answerBase === 2 ? groupBits(p.answer) : p.answer);
+  return p.answerText || (p.answerBase === 2 ? groupBits(p.answer, p.bitGroup) : p.answer);
 }
 
 function givenText(p, given) {
@@ -358,11 +360,18 @@ function givenText(p, given) {
   return shown(p, given);
 }
 
+/** 長算式換行的位置：IP 可以斷在點後面；次方算式的每一項（1×2⁴）不能拆開。 */
+function stepText(p, text) {
+  if (p.module === 'subnet') return esc(text).replace(/(\d)\.(?=\d)/g, '$1.<wbr>');
+  if (p.module === 'base') return esc(text).replace(/\d+×[\d.]+[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]*/g, '<span class="term">$&</span>');
+  return esc(text);
+}
+
 function stepsHtml(p) {
   return `<ol class="steps">
     ${p.steps.map((st) => (typeof st === 'string'
-      ? `<li>${esc(st).replace(/(\d)\.(?=\d)/g, '$1.<wbr>')}</li>`
-      : `<li><table><thead><tr>${st.table.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      ? `<li>${stepText(p, st)}</li>`
+      : `<li><table class="${st.table.compact ? 'compact' : ''}"><thead><tr>${st.table.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
           <tbody>${st.table.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></li>`)).join('')}
   </ol>`;
 }
@@ -402,7 +411,7 @@ function renderPractice() {
       ${clock}
       <span class="count">${s.n} 題・對 ${s.correct}</span>
     </div>
-    <div class="progress" aria-hidden="true"><i style="width:${Math.min(100, (s.elapsedMs / s.goalMs) * 100)}%"></i></div>
+    ${s.goalMs === null ? '' : `<div class="progress" aria-hidden="true"><i style="width:${Math.min(100, (s.elapsedMs / s.goalMs) * 100)}%"></i></div>`}
     ${middle}
     ${ui.wrong !== null ? `
     <div class="pad next"><button class="key ok" data-act="next">${timeUp() ? '看結果' : '看懂了，下一題'}</button></div>`
@@ -414,7 +423,7 @@ function canSubmit(p) {
   if (p.keypad === 'divmod') return ui.fields[0] !== '' && ui.fields[1] !== '';
   if (p.keypad === 'ip') return /^\d{1,3}(\.\d{1,3}){3}$/.test(ui.input);
   if (p.keypad === 'signed') return /\d/.test(ui.input);
-  return ui.input !== '';
+  return ui.input !== '' && !ui.input.endsWith('.');
 }
 
 function keypad(kind) {
@@ -427,6 +436,7 @@ function keypad(kind) {
     const enabled = nextField ? ui.fields[0] !== '' : canSubmit(p);
     return `<button class="key ${cls}" data-act="key" data-key="ok" ${enabled ? '' : 'disabled'}>${nextField ? '下一格' : '確定'}</button>`;
   };
+  const dot = () => k('.', 'fn dot', '.', '小數點');
   if (kind === 'choice') {
     return `<div class="pad choice">
       <button class="key" data-act="choose" data-value="yes">是，同一個網段</button>
@@ -434,7 +444,15 @@ function keypad(kind) {
     </div>`;
   }
   if (kind === 'bin') {
+    if (p.point) return `<div class="pad bin point">${k('0')}${k('1')}${dot()}${del()}${ok('ok wide')}</div>`;
     return `<div class="pad bin">${k('0')}${k('1')}${del()}${ok()}</div>`;
+  }
+  if (kind === 'oct') {
+    return `<div class="pad oct">
+      ${k('1')}${k('2')}${k('3')}
+      ${k('4')}${k('5')}${k('6')}
+      ${k('7')}${k('0')}${p.point ? `${dot()}${del()}${ok('ok wide')}` : `${del()}${ok('ok wide3')}`}
+    </div>`;
   }
   if (kind === 'hex') {
     return `<div class="pad hex">
@@ -442,12 +460,13 @@ function keypad(kind) {
       ${k('4')}${k('5')}${k('6')}${k('B', 'letter')}
       ${k('7')}${k('8')}${k('9')}${k('C', 'letter')}
       ${k('0')}${k('D', 'letter')}${k('E', 'letter')}${k('F', 'letter')}
-      ${del('fn wide')}${ok('ok wide')}
+      ${p.point ? `${dot()}${del()}` : del('fn wide')}${ok('ok wide')}
     </div>`;
   }
-  if (kind === 'divmod' || kind === 'ip' || kind === 'signed') {
+  if (kind === 'divmod' || kind === 'ip' || kind === 'signed' || p.point) {
     const extra = kind === 'divmod' ? k('swap', 'fn', '⇄', '切換商和餘數')
       : kind === 'ip' ? k('.', 'fn dot', '.', '點')
+        : p.point ? dot()
         : k('neg', 'fn', '−', '負號');
     return `<div class="pad four">
       ${k('1')}${k('2')}${k('3')}${del()}
@@ -462,7 +481,7 @@ function keypad(kind) {
   </div>`;
 }
 
-const DIGITS = { dec: /^[0-9]$/, bin: /^[01]$/, hex: /^[0-9A-F]$/, divmod: /^[0-9]$/, ip: /^[0-9]$/, signed: /^[0-9]$/ };
+const DIGITS = { dec: /^[0-9]$/, bin: /^[01]$/, oct: /^[0-7]$/, hex: /^[0-9A-F]$/, divmod: /^[0-9]$/, ip: /^[0-9]$/, signed: /^[0-9]$/ };
 
 function pressKey(key) {
   const s = state.session;
@@ -489,6 +508,9 @@ function pressKey(key) {
   } else if (key === '.' && kind === 'ip') {
     if (ui.input === '' || ui.input.endsWith('.') || ui.input.split('.').length >= 4) return;
     ui.input += '.';
+  } else if (key === '.' && s.problem.point) {
+    if (ui.input.includes('.')) return;
+    ui.input = `${ui.input || '0'}.`;
   } else if (DIGITS[kind]?.test(key)) {
     if (kind === 'divmod') {
       if (ui.fields[ui.field].length >= 4) return;
@@ -497,7 +519,7 @@ function pressKey(key) {
       if (ui.input.split('.').pop().length >= 3) return;
       ui.input += key;
     } else {
-      if (ui.input.replace('−', '').length >= MAX_INPUT) return;
+      if (ui.input.replace(/[−.]/g, '').length >= MAX_INPUT) return;
       ui.input += key;
     }
   } else return;
@@ -549,7 +571,7 @@ function endSession() {
       module: s.module,
       n: s.n,
       correct: s.correct,
-      finished: s.elapsedMs >= s.goalMs,
+      finished: timeUp(),
       levelFrom: s.levelStart,
       levelTo: state.modules[s.module].level,
     };
