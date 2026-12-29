@@ -2,9 +2,10 @@
 import { loadState, saveState, requestPersist } from './storage.js';
 import {
   MODULES, generateProblem, recordAnswer, isCorrect, setLevel, streak, dayKey, accuracy,
-  weakTags, tagName, needsBackup, makeBackup, validateBackup, normalizeState,
+  weakTags, tagName, needsBackup, makeBackup, validateBackup, normalizeState, wrongFields,
 } from './engine.js';
 import { groupBits } from './base.js';
+import { groupLeft } from './float.js';
 
 const app = document.getElementById('app');
 const importInput = document.getElementById('import-file');
@@ -22,7 +23,7 @@ let lastTick = 0;
 let lastSave = 0;
 
 function freshUi() {
-  return { input: '', fields: ['', ''], field: 0, wrong: null, flash: false };
+  return { input: '', fields: ['', '', ''], field: 0, wrong: null, flash: false };
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -309,10 +310,20 @@ function updateClock() {
 
 // ---- 題目的顯示方式 ----
 
+const DIVMOD_FIELDS = [{ name: '商', max: 4 }, { name: '餘數', max: 4 }];
+/** 要分格填答案的題目有哪幾格；只有一格答案的題目回傳 null。 */
+const fieldsOf = (p) => (p.keypad === 'divmod' ? DIVMOD_FIELDS : p.fields || null);
+const fieldDone = (f, s) => s !== '' && (!f.len || s.length === f.len);
+
 const EQ_TYPES = new Set(['x2', 'half', 'binadd']);
 const isMono = (base) => base === 2 || base === 16;
 
 function promptHtml(p) {
+  if (p.parts) {
+    return `<div class="float-row">
+      ${p.parts.map(([name, bits]) => `<div class="part"><small>${esc(name)}</small><b class="mono">${esc(bits)}</b></div>`).join('')}
+    </div>`;
+  }
   const eq = p.module === 'arith' || EQ_TYPES.has(p.type) ? ' =' : '';
   const sub = p.module === 'base' ? `<sub>(${p.promptBase})</sub>` : '';
   // 中文字的寬度大約是數字的兩倍，算兩格
@@ -342,6 +353,19 @@ function answerHtml(p) {
         </button>`).join('')}
     </div>`;
   }
+  if (p.fields) {
+    return `<div class="float-row fields">
+      ${p.fields.map((f, i) => {
+        const v = ui.fields[i];
+        return `
+        <button class="answer slot f-${f.key} ${ui.field === i ? 'active' : ''} ${v === '' ? 'empty' : ''} ${ui.flash ? 'good' : ''}"
+          data-act="field" data-index="${i}" aria-label="${f.name}">
+          <small>${f.name}${f.len > 1 ? `　${v.length}/${f.len}` : ''}</small><span class="mono">${esc(v === '' ? '＿' : groupLeft(v))}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    ${p.fields.some((f) => f.tail0) ? '<p class="note" style="margin:0">尾數右邊的 0 可以不寫</p>' : ''}`;
+  }
   const v = ui.input === '' ? '＿' : shown(p, ui.input);
   const size = v.length > 15 ? 'xlong' : v.length > 11 ? 'long' : '';
   return `<div class="answer ${size} ${answerMono(p) ? 'mono' : ''} ${ui.input === '' ? 'empty' : ''} ${ui.flash ? 'good' : ''}" aria-label="你的答案">${esc(v)}</div>`;
@@ -351,11 +375,15 @@ function correctText(p) {
   return p.answerText || (p.answerBase === 2 ? groupBits(p.answer, p.bitGroup) : p.answer);
 }
 
+/** 浮點數的答案「1 | 1000 0001 | 1011…」只在直線的地方換行，每一段保持完整。 */
+const segments = (p, text) => (p.fields ? text.split(' | ').map((s) => `<span class="seg">${esc(s)}</span>`).join(' | ') : esc(text));
+
 function givenText(p, given) {
   if (p.keypad === 'divmod') {
     const [q, r] = given.split(',');
     return `商 ${q}，餘數 ${r}`;
   }
+  if (p.fields) return given.split(',').map(groupLeft).join(' | ');
   if (p.keypad === 'choice') return given === 'yes' ? '「是同一個網段」' : '「不是同一個網段」';
   return shown(p, given);
 }
@@ -364,6 +392,7 @@ function givenText(p, given) {
 function stepText(p, text) {
   if (p.module === 'subnet') return esc(text).replace(/(\d)\.(?=\d)/g, '$1.<wbr>');
   if (p.module === 'base') return esc(text).replace(/\d+×[\d.]+[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]*/g, '<span class="term">$&</span>');
+  if (p.module === 'float') return esc(text).replace(/1\.[01]+ × 2[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, '<span class="term">$&</span>');
   return esc(text);
 }
 
@@ -390,8 +419,9 @@ function renderPractice() {
     <div class="question explain">
       <div class="result">
         <p class="muted">${esc((p.label || '算算看').replace(/[？?]$/, ''))}：${esc(p.prompt.replace(/\n/g, '、'))}</p>
-        <p class="big">正確答案：<span class="${answerMono(p) ? 'mono' : ''}">${esc(correctText(p))}</span></p>
-        <p class="yours">${p.keypad === 'choice' ? '你選的是' : '你寫的是'} ${esc(givenText(p, ui.wrong))}</p>
+        <p class="big ${correctText(p).length > 20 ? 'long' : ''}">正確答案：<span class="${answerMono(p) ? 'mono' : ''}">${segments(p, correctText(p))}</span></p>
+        <p class="yours">${p.keypad === 'choice' ? '你選的是' : '你寫的是'} ${segments(p, givenText(p, ui.wrong))}</p>
+        ${p.fields?.length > 1 ? `<p class="yours">寫錯的是：${wrongFields(p, ui.wrong).map((f) => f.name).join('、')}</p>` : ''}
       </div>
       ${stepsHtml(p)}
     </div>`;
@@ -420,9 +450,10 @@ function renderPractice() {
 }
 
 function canSubmit(p) {
-  if (p.keypad === 'divmod') return ui.fields[0] !== '' && ui.fields[1] !== '';
+  const fields = fieldsOf(p);
+  if (fields) return fields.every((f, i) => fieldDone(f, ui.fields[i]));
   if (p.keypad === 'ip') return /^\d{1,3}(\.\d{1,3}){3}$/.test(ui.input);
-  if (p.keypad === 'signed') return /\d/.test(ui.input);
+  if (p.keypad === 'signed') return /\d$/.test(ui.input);
   return ui.input !== '' && !ui.input.endsWith('.');
 }
 
@@ -432,8 +463,9 @@ function keypad(kind) {
     `<button class="key ${cls}" data-act="key" data-key="${key}" ${aria ? `aria-label="${aria}"` : ''}>${label}</button>`;
   const del = (cls = 'fn') => k('del', cls, '⌫', '刪除');
   const ok = (cls = 'ok') => {
-    const nextField = kind === 'divmod' && ui.field === 0;
-    const enabled = nextField ? ui.fields[0] !== '' : canSubmit(p);
+    const fields = fieldsOf(p);
+    const nextField = !!fields && ui.field < fields.length - 1;
+    const enabled = nextField ? fieldDone(fields[ui.field], ui.fields[ui.field]) : canSubmit(p);
     return `<button class="key ${cls}" data-act="key" data-key="ok" ${enabled ? '' : 'disabled'}>${nextField ? '下一格' : '確定'}</button>`;
   };
   const dot = () => k('.', 'fn dot', '.', '小數點');
@@ -466,13 +498,13 @@ function keypad(kind) {
   if (kind === 'divmod' || kind === 'ip' || kind === 'signed' || p.point) {
     const extra = kind === 'divmod' ? k('swap', 'fn', '⇄', '切換商和餘數')
       : kind === 'ip' ? k('.', 'fn dot', '.', '點')
-        : p.point ? dot()
-        : k('neg', 'fn', '−', '負號');
+        : kind === 'signed' ? k('neg', 'fn', '−', '負號')
+        : dot();
     return `<div class="pad four">
       ${k('1')}${k('2')}${k('3')}${del()}
       ${k('4')}${k('5')}${k('6')}${extra}
       ${k('7')}${k('8')}${k('9')}${ok('ok tall')}
-      ${k('0', 'wide3')}
+      ${kind === 'signed' && p.point ? `${k('0', 'wide2')}${dot()}` : k('0', 'wide3')}
     </div>`;
   }
   return `<div class="pad dec">
@@ -487,22 +519,23 @@ function pressKey(key) {
   const s = state.session;
   if (!s || ui.wrong !== null || ui.flash) return;
   const kind = s.problem.keypad;
+  const fields = fieldsOf(s.problem);
   if (kind === 'choice') return;
   if (key === 'ok') {
-    if (kind === 'divmod' && ui.field === 0) {
-      if (ui.fields[0] !== '') { ui.field = 1; renderPractice(); }
+    if (fields && ui.field < fields.length - 1) {
+      if (fieldDone(fields[ui.field], ui.fields[ui.field])) { ui.field++; renderPractice(); }
       return;
     }
     if (canSubmit(s.problem)) submit();
     return;
   }
   if (key === 'del') {
-    if (kind === 'divmod') {
-      if (ui.fields[ui.field] === '' && ui.field === 1) ui.field = 0;
+    if (fields) {
+      if (ui.fields[ui.field] === '' && ui.field > 0) ui.field--;
       else ui.fields[ui.field] = ui.fields[ui.field].slice(0, -1);
     } else ui.input = ui.input.slice(0, -1);
-  } else if (key === 'swap' && kind === 'divmod') {
-    ui.field = 1 - ui.field;
+  } else if (key === 'swap' && fields) {
+    ui.field = (ui.field + 1) % fields.length;
   } else if (key === 'neg' && kind === 'signed') {
     ui.input = ui.input.startsWith('−') ? ui.input.slice(1) : `−${ui.input}`;
   } else if (key === '.' && kind === 'ip') {
@@ -510,10 +543,10 @@ function pressKey(key) {
     ui.input += '.';
   } else if (key === '.' && s.problem.point) {
     if (ui.input.includes('.')) return;
-    ui.input = `${ui.input || '0'}.`;
+    ui.input = /\d$/.test(ui.input) ? `${ui.input}.` : `${ui.input}0.`;
   } else if (DIGITS[kind]?.test(key)) {
-    if (kind === 'divmod') {
-      if (ui.fields[ui.field].length >= 4) return;
+    if (fields) {
+      if (ui.fields[ui.field].length >= fields[ui.field].max) return;
       ui.fields[ui.field] += key;
     } else if (kind === 'ip') {
       if (ui.input.split('.').pop().length >= 3) return;
@@ -529,7 +562,7 @@ function pressKey(key) {
 function submit() {
   const s = state.session;
   const p = s.problem;
-  const given = p.keypad === 'divmod' ? ui.fields.join(',') : ui.input;
+  const given = fieldsOf(p) ? ui.fields.slice(0, fieldsOf(p).length).join(',') : ui.input;
   const correct = isCorrect(p, given);
   s.n++;
   if (correct) s.correct++;

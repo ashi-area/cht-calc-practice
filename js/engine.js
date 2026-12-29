@@ -4,6 +4,7 @@ import { generateBase, fromBase, BASE_MAX_LEVEL, BASE_LEVEL_NAMES } from './base
 import {
   generatePow2, POW2_MAX_LEVEL, POW2_LEVEL_NAMES, generateBinary, BINARY_MAX_LEVEL, BINARY_LEVEL_NAMES,
 } from './bits.js';
+import { generateFloat, FLOAT_MAX_LEVEL, FLOAT_LEVEL_NAMES } from './float.js';
 import { generateUnits, UNITS_MAX_LEVEL, UNITS_LEVEL_NAMES } from './units.js';
 import { generateSubnet, SUBNET_MAX_LEVEL, SUBNET_LEVEL_NAMES, parseIp } from './subnet.js';
 
@@ -15,6 +16,7 @@ export const MODULES = {
   pow2: { group: '計概計算', name: '2 的次方', maxLevel: POW2_MAX_LEVEL, levelNames: POW2_LEVEL_NAMES, generate: generatePow2 },
   base: { group: '計概計算', name: '進位轉換', maxLevel: BASE_MAX_LEVEL, levelNames: BASE_LEVEL_NAMES, generate: generateBase },
   binary: { group: '計概計算', name: '二進位與補數', maxLevel: BINARY_MAX_LEVEL, levelNames: BINARY_LEVEL_NAMES, generate: generateBinary },
+  float: { group: '計概計算', name: '浮點數', maxLevel: FLOAT_MAX_LEVEL, levelNames: FLOAT_LEVEL_NAMES, generate: generateFloat },
   units: { group: '計概計算', name: '容量單位', maxLevel: UNITS_MAX_LEVEL, levelNames: UNITS_LEVEL_NAMES, generate: generateUnits },
   subnet: { group: '計概計算', name: 'IPv4 子網路', maxLevel: SUBNET_MAX_LEVEL, levelNames: SUBNET_LEVEL_NAMES, generate: generateSubnet },
 };
@@ -102,8 +104,16 @@ export function streak(days, today = dayKey()) {
 
 const parseSigned = (s) => {
   const t = String(s).replace(/−/g, '-').trim();
-  return /^-?\d+$/.test(t) ? Number(t) : NaN;
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 };
+
+/** 分格作答的題目（浮點數的 S、E、M），回傳哪幾格寫錯。尾數右邊的 0 可以不寫。 */
+export function wrongFields(problem, input) {
+  const given = String(input).split(',');
+  const answer = problem.answer.split(',');
+  const trim = (f, s) => (f.tail0 && s ? s.replace(/0+$/, '') || '0' : s);
+  return problem.fields.filter((f, i) => trim(f, given[i] ?? '') !== trim(f, answer[i]));
+}
 
 /** 判斷答案。input 一律是字串；商餘數題是「商,餘數」。 */
 export function isCorrect(problem, input) {
@@ -116,6 +126,8 @@ export function isCorrect(problem, input) {
       const a = parseIp(input);
       return !!a && a.join('.') === parseIp(problem.answer).join('.');
     }
+    case 'fields':
+      return wrongFields(problem, input).length === 0;
     case 'choice':
       return input === problem.answer;
     case 'signed': {
@@ -256,6 +268,18 @@ const TAG_NAMES = {
   'range-unsigned': '無號數範圍',
   'range-ones': '1 的補數範圍',
   'range-twos': '2 的補數範圍',
+  'fl-shift': '浮點數：移小數點',
+  'fl-bias': '浮點數：加 127',
+  'fl-unbias': '浮點數：減 127',
+  'fl-format': '浮點數：各段幾位、偏移值',
+  'fl-e': '浮點數：只寫指數 E',
+  'fl-m': '浮點數：只寫尾數 M',
+  'fl-e2n': '浮點數：指數 E 換次方',
+  'fl-mn': '浮點數：尾數和次方換十進位',
+  'fl-decode': '浮點數 → 十進位',
+  'fl-encode': '十進位 → 浮點數',
+  'fl-hex-encode': '十進位 → 浮點數（十六進位）',
+  'fl-hex-decode': '浮點數（十六進位）→ 十進位',
   cidr2mask: 'CIDR → 遮罩',
   mask2cidr: '遮罩 → CIDR',
   hosts: '可用主機數',

@@ -175,7 +175,7 @@ export function explainDecToBase(n, b) {
 
 const bitsSum = (bits) => powerSum(bits, 2).replace(/1×| /g, ''); // 表格欄位窄，不留空格
 /** 一組二進位怎麼算出數字，例如 1010 → 2³+2¹ = 10 */
-const bitsValue = (bits) => {
+export const bitsValue = (bits) => {
   const v = parseInt(bits, 2);
   return v === 0 ? '0' : `${bitsSum(bits)} = ${v}`;
 };

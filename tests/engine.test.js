@@ -25,8 +25,13 @@ test('每個模組、每一級：正確答案都能用該題的鍵盤打出來�
         const p = generateProblem(s, id, rng, lv);
         const t = typed(p);
         ok(KEYPAD_CHARS[p.keypad], `${id} 沒有定義鍵盤 ${p.keypad}`);
-        ok(KEYPAD_CHARS[p.keypad].test(p.point ? t.replace('.', '') : t), `${id} Lv${lv} 答案 ${t} 用 ${p.keypad} 鍵盤打不出來`);
-        ok(t.replace(/[−,]/g, '').length <= 15, `${id} 答案太長 ${t}`);
+        // 分格作答（浮點數的 S、E、M）：每一格各自檢查
+        const parts = p.fields ? t.split(',') : [p.point ? t.replace('.', '') : t];
+        ok(parts.every((x) => KEYPAD_CHARS[p.keypad].test(x)), `${id} Lv${lv} 答案 ${t} 用 ${p.keypad} 鍵盤打不出來`);
+        if (p.fields) {
+          eq(parts.length, p.fields.length);
+          p.fields.forEach((f, j) => ok(f.len ? parts[j].length === f.len : parts[j].length <= f.max, `${id} ${f.name} 位數不對 ${parts[j]}`));
+        } else ok(t.replace(/[−,]/g, '').length <= 15, `${id} 答案太長 ${t}`);
         eq(isCorrect(p, t), true, `${id} Lv${lv} ${p.prompt}`);
         eq(p.module, id);
         eq(p.level, lv);

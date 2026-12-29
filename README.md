@@ -15,6 +15,7 @@
 - 2 的次方 Lv1–2：2⁰～2¹⁶、反推次方、乘除 2
 - 進位轉換 Lv1–5：二、八、十、十六進位互換，Lv1–3 是整數、Lv4–5 是小數
 - 二進位與補數 Lv1–3：二進位加法、1 和 2 的補數、2 補數換十進位、數值範圍
+- 浮點數 Lv1–5：移小數點、偏移值 127、單精度和十進位互換、用十六進位作答
 - 容量單位 Lv1–3：bit、Byte、KB、MB、GB 換算（以 1024 計）
 - IPv4 子網路 Lv1–3：CIDR 和遮罩互換、可用主機數、網路位址、廣播位址、是否同網段
 
@@ -24,7 +25,7 @@
 
 ## 檔案
 
-- `js/arith.js`、`js/base.js`、`js/bits.js`、`js/units.js`、`js/subnet.js`：出題和解題
+- `js/arith.js`、`js/base.js`、`js/bits.js`、`js/float.js`、`js/units.js`、`js/subnet.js`：出題和解題
 - `js/engine.js`：等級升降、弱點加權、備份格式
 - `js/app.js`：畫面
 - `sw.js`：離線快取。發布新版時把裡面的 `VERSION` 加 1
